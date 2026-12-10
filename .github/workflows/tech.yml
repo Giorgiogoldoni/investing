@@ -4,6 +4,9 @@ on:
     inputs:
       tickers: {description: "Ticker yfinance separati da virgola (vuoto = tutto core)", default: ""}
   schedule: [{cron: "45 16 * * 1-5"}]
+  push:
+    branches: [main]
+    paths: ["scripts/compute_tech.py", ".github/workflows/tech.yml"]
 permissions: {contents: write}
 jobs:
   calcola:
