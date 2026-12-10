@@ -8,7 +8,19 @@ except Exception as e:
 R = json.load(open("regole.json"))["soglie"]
 def wil(s, n): return s.ewm(alpha=1/n, adjust=False, min_periods=n).mean()
 def nn(v): return v is None or pd.isna(v)
-def f(x, d=4): return None if nn(x) else round(float(x), d)
+def f(x, d=4):
+    if nn(x): return None
+    v = float(x)
+    return round(v, d) if np.isfinite(v) else None
+
+def clean_json(x):
+    """Rende serializzabili i risultati senza alterare i segnali: NaN/inf diventano null."""
+    if isinstance(x, dict): return {k: clean_json(v) for k, v in x.items()}
+    if isinstance(x, (list, tuple)): return [clean_json(v) for v in x]
+    if isinstance(x, (float, np.floating)):
+        return float(x) if np.isfinite(x) else None
+    if isinstance(x, np.integer): return int(x)
+    return x
 def vote(v, lo, hi): return None if nn(v) else "Compra" if v >= hi else "Vendi" if v <= lo else "Neutrale"
 def sgn(v): return None if nn(v) else "Compra" if v > 0 else "Vendi" if v < 0 else "Neutrale"
 def label(v, lo, hi): return None if nn(v) else "Ipervenduto" if v < lo else "Ipercomprato" if v > hi else None
@@ -142,7 +154,7 @@ def riga(t, o, d, U):
     return {"ticker": t, "isin": o["isin"], "nome": o["nome"], "borsa": o["borsa"], "issuer": issuer(o["nome"]), "leva": bool(u.get("is_leveraged")), "classe": u.get("asset_class"),
             "prezzo": o["prezzo"], "var_pct": o["var_pct"], "ultima": g("D").get("ultima"), "agg": o["aggiornato"], "D": [g("D").get("riassunto"), g("D").get("saldo")],
             "W": [g("W").get("riassunto"), g("W").get("saldo")], "M": [g("M").get("riassunto"), g("M").get("saldo")], "sc": sc, "estr": g("D").get("ipercomprati"),
-            "mx": c.get("direzione") if c.get("recente") else None, "turn": None if tu is None or pd.isna(tu) else int(tu), "cd": [(g(k).get("compra") or {}).get("dal") for k in "DWM"], "rd": (g("D").get("compra") or {}).get("rend"), "cam": (g("D").get("compra") or {}).get("cambi"), "sig": (o.get("core") or {}).get("segnale"), "sigdal": (o.get("core") or {}).get("dal"), "det": False}
+            "mx": c.get("direzione") if c.get("recente") else None, "turn": None if tu is None or pd.isna(tu) or not np.isfinite(float(tu)) else int(tu), "cd": [(g(k).get("compra") or {}).get("dal") for k in "DWM"], "rd": (g("D").get("compra") or {}).get("rend"), "cam": (g("D").get("compra") or {}).get("cambi"), "sig": (o.get("core") or {}).get("segnale"), "sigdal": (o.get("core") or {}).get("dal"), "det": False}
 def run(ts, tag, top=40):
     U = loadU(); camp = {x.strip() for x in open("campione.txt") if x.strip()} if os.path.exists("campione.txt") else set(); res = {}; fails = []
     for t in ts:
@@ -157,14 +169,14 @@ def run(ts, tag, top=40):
     for t, (o, r, d) in res.items():
         if t in best or t in camp:
             o["serie"] = serie(d); r["det"] = True
-            json.dump(o, open(f"data/tech/{t.replace('.', '_')}.json", "w"), ensure_ascii=False, allow_nan=False)
-    json.dump([v[1] for v in res.values()], open(f"data/tech_parts/part_{tag}.json", "w"), ensure_ascii=False, allow_nan=False)
+            json.dump(clean_json(o), open(f"data/tech/{t.replace('.', '_')}.json", "w"), ensure_ascii=False, allow_nan=False)
+    json.dump(clean_json([v[1] for v in res.values()]), open(f"data/tech_parts/part_{tag}.json", "w"), ensure_ascii=False, allow_nan=False)
 def merge():
     rows = [r for p in sorted(glob.glob("data/tech_parts/part_*.json")) for r in json.load(open(p))]
     if not rows: print("NESSUN DATO: indice non scritto"); sys.exit(1)
     os.makedirs("data/tech", exist_ok=True)
     json.dump([x for p in sorted(glob.glob("data/tech_parts/falliti_*.json")) for x in json.load(open(p))], open("data/tech/falliti.json", "w"), ensure_ascii=False)
-    json.dump({"generato": dt.datetime.now(dt.timezone.utc).strftime("%Y-%m-%d %H:%M UTC"), "righe": rows}, open("data/tech/index.json", "w"), ensure_ascii=False, allow_nan=False); print("INDICE", len(rows))
+    json.dump(clean_json({"generato": dt.datetime.now(dt.timezone.utc).strftime("%Y-%m-%d %H:%M UTC"), "righe": rows}), open("data/tech/index.json", "w"), ensure_ascii=False, allow_nan=False); print("INDICE", len(rows))
 if __name__ == "__main__":
     if "--merge" in sys.argv: merge(); sys.exit()
     a = sys.argv[1].strip() if len(sys.argv) > 1 else ""; sh = os.environ.get("SHARD", "")
