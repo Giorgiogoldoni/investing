@@ -1,4 +1,5 @@
 name: Sommario tecnico
+# Esecuzione automatica dopo modifiche al motore tecnico
 on:
   workflow_dispatch:
     inputs:
