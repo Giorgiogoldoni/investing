@@ -7,7 +7,10 @@ except Exception as e:
     G = None; print("MOTORE CORE NON DISPONIBILE", repr(e)[:100])
 R = json.load(open("regole.json"))["soglie"]
 def wil(s, n): return s.ewm(alpha=1/n, adjust=False, min_periods=n).mean()
-def nn(v): return v is None or pd.isna(v)
+def nn(v):
+    if v is None or pd.isna(v): return True
+    try: return not np.isfinite(float(v))
+    except (TypeError, ValueError): return False
 def f(x, d=4):
     if nn(x): return None
     v = float(x)
